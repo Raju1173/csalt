@@ -10,6 +10,7 @@ std::string FormatTokens(TokenStream& TokenStream);
 std::string FormatAST(Node& AST);
 std::string FormatCFG(CFG& CFG);
 std::string FormatTAC(TAC& TAC, bool history = false, bool metadata = false);
+std::string FormatTACInstruction(TACInstruction* inst, bool history);
 std::string FormatMIR(MIR& MIR, bool history = false, bool metadata = false);
 std::string FormatMIRInstruction(MIRInstruction* inst, bool history);
 std::string GetASM(std::string AsmFilePath);

@@ -42,6 +42,8 @@ void createPreheader(TACLoop* loop)
                 branch->FalseTarget = preheader;
         }
 
+        IREditor<TACTypes>::addMessage(parent->Instructions.back().get(), Message{Phase::LICM, IRTransformType::MODIFIED, std::format("redirected edge from loop header 'Block - {}' to preheader 'Block - {}'", header->ID, preheader->ID)});
+
         IREditor<TACTypes>::removeEdge(parent, header);
         IREditor<TACTypes>::addEdge(parent, preheader);
     }

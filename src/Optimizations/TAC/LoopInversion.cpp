@@ -47,6 +47,8 @@ void InvertLoops(TAC& TAC)
                         if (branch->FalseTarget == loop->Header)
                             branch->FalseTarget = guardBlock;
                     }
+
+                    IREditor<TACTypes>::addMessage(insts.back().get(), Message{Phase::LOOP_INV, IRTransformType::MODIFIED, std::format("redirected edge from loop header 'Block - {}' to guard block 'Block - {}'", loop->Header->ID, guardBlock->ID)});
                 }
 
                 IREditor<TACTypes>::removeEdge(parent, loop->Header);
@@ -58,7 +60,7 @@ void InvertLoops(TAC& TAC)
 
                 for (auto& inst : loop->Header->Instructions)
                 {
-                    IREditor<TACTypes>::cloneInstructionTo(inst.get(), targetBlock);
+                    IREditor<TACTypes>::cloneInstructionTo(inst.get(), targetBlock, Message{Phase::LOOP_INV, IRTransformType::ADDED, std::format("cloned from loop header 'Block - {}' to invert loop", loop->Header->ID)});
 
                     TACInstruction* cloned = targetBlock->Instructions.back().get();
 
@@ -105,7 +107,7 @@ void InvertLoops(TAC& TAC)
                     TACJump* endJump = static_cast<TACJump*>(latch->Instructions.back().get());
 
                     IREditor<TACTypes>::removeEdge(latch, endJump->TargetBlock);
-                    IREditor<TACTypes>::deleteInstruction(latch, endJump);
+                    IREditor<TACTypes>::deleteInstruction(latch, endJump, Message{Phase::LOOP_INV, IRTransformType::DELETED, "removed unconditional backedge jump"});
                 }
 
                 cloneHeaderTo(latch);

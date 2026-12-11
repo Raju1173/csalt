@@ -196,7 +196,7 @@ csalt --history-meta-dump-[compilation phase or optimization pass] [fileName].c
 
 ### finally, since the compiler does not support any way of printing outputs :
 
-you need to extract the exit code of your program before the OS truncates it, thats the only way of printing something to the screen and the compiler does it for you whenever you compile any code, if you dont want that, you can disable output printing
+you need to extract the exit code of your program before the OS truncates it, thats the only way of printing something to the screen and the compiler does it for you whenever you compile any code, which can increase compilation times, if you dont want that, you can disable output printing
 
 ```
 csalt --disable-output [fileName].c

@@ -100,6 +100,11 @@ bool MergeInductionVariables(TAC& TAC)
                                 if (*use == redundant.phi->variable)
                                 {
                                     *use = primary.phi->variable;
+
+                                    IREditor<TACTypes>::addMessage(inst.get(), Message{Phase::IVE, IRTransformType::MODIFIED, std::format("replaced use of redundant IV '{}' with equivalent IV '{}'", TACValToStr(redundant.phi->variable), TACValToStr(primary.phi->variable))});
+
+                                    IREditor<TACTypes>::invalidateDataFlowAnalyses(TACFunc->Metadata);
+
                                     changed = true;
                                 }
                             }

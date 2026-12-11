@@ -1,7 +1,6 @@
-#include "CFGBuilder.h"
-#include "MIRInstructions.h"
 #include "TACGenerator.h"
 #include "TACInstructions.h"
+#include "IRFormatters.h"
 #include <algorithm>
 #include <format>
 #include <map>
@@ -60,7 +59,7 @@ bool WalkTACDomTree(TACBlock* block, TACDominatorTreeInfo& DomTreeInfo)
     };
 
     auto replaceWithAssign = [&block, &addedCopies, &changed](std::unique_ptr<TACInstruction>& inst, const TACValue& dest, const TACValue& source) {
-        IREditor<TACTypes>::replaceInstruction(block, inst.get(), std::make_unique<TACAssign>(dest, source), Message{Phase::GVN, IRTransformType::REPLACED, std::format("TODO: ADD MESSAGE")});
+        IREditor<TACTypes>::replaceInstruction(block, inst.get(), std::make_unique<TACAssign>(dest, source), Message{Phase::GVN, IRTransformType::REPLACED, std::format("replaced redundant expression '{}' already being computed in dominating block with '{} = {}'", FormatTACInstruction(inst.get(), false).substr(4), TACValToStr(dest), TACValToStr(source))});
 
         Copies[dest] = source;
         addedCopies.push_back(dest);

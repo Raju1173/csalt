@@ -23,7 +23,7 @@ bool SimplifyPhiNodes(TAC& TAC)
 
                 if (phi->args.size() == 1)
                 {
-                    IREditor<TACTypes>::replaceInstruction(TACBlock.get(), phi, std::make_unique<TACAssign>(phi->variable, phi->args[0].Value), Message{});
+                    IREditor<TACTypes>::replaceInstruction(TACBlock.get(), phi, std::make_unique<TACAssign>(phi->variable, phi->args[0].Value), Message{Phase::PHI_SIMP, IRTransformType::REPLACED, "replaced single argument phi node with direct assignment"});
                     changed = true;
                     continue;
                 }
@@ -42,7 +42,7 @@ bool SimplifyPhiNodes(TAC& TAC)
                         commonValue = &arg.Value;
                     }
 
-                    else if (commonValue != &arg.Value)
+                    else if (*commonValue != arg.Value)
                     {
                         isTrivial = false;
                         break;
@@ -51,7 +51,7 @@ bool SimplifyPhiNodes(TAC& TAC)
 
                 if (isTrivial && commonValue != nullptr)
                 {
-                    IREditor<TACTypes>::replaceInstruction(TACBlock.get(), phi, std::make_unique<TACAssign>(phi->variable, *commonValue), Message{});
+                    IREditor<TACTypes>::replaceInstruction(TACBlock.get(), phi, std::make_unique<TACAssign>(phi->variable, *commonValue), Message{Phase::PHI_SIMP, IRTransformType::REPLACED, "replaced phi node having same non self arguments with direct assignment"});
                     changed = true;
                 }
             }

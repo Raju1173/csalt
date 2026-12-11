@@ -53,10 +53,8 @@ public:
 
     TACFunction(std::string name, std::vector<std::string> parameters) : Name(name), Parameters(parameters){};
 
-private:
     TACMetaData Metadata;
 
-public:
     TACDominatorInfo& getDominatorInfo();
 
     TACDominatorTreeInfo& getDominatorTreeInfo();

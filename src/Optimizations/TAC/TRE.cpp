@@ -54,12 +54,12 @@ void EliminateTailRecursions(TAC& TAC)
 
         while (!entryBlock->Instructions.empty())
         {
-            IREditor<TACTypes>::moveInstructionTo(entryBlock, entryBlock->Instructions[0].get(), headerBlock, Message{Phase::TRE, IRTransformType::MOVED, "TODO : add message info"});
+            IREditor<TACTypes>::moveInstructionTo(entryBlock, entryBlock->Instructions[0].get(), headerBlock, Message{Phase::TRE, IRTransformType::MOVED, std::format("moved from entry block 'Block - {}' to loop header", entryBlock->ID)});
         }
 
         for (std::string param : TACFunc->Parameters)
         {
-            IREditor<TACTypes>::appendInstruction(entryBlock, std::make_unique<TACAssign>(TACVariable{param}, TACVariable{param}));
+            IREditor<TACTypes>::appendInstruction(entryBlock, std::make_unique<TACAssign>(TACVariable{param}, TACVariable{param}), Message{Phase::TRE, IRTransformType::ADDED, std::format("initialized parameter '{}' before loop header", param)});
         }
 
         IREditor<TACTypes>::appendInstruction(entryBlock, std::make_unique<TACJump>(headerBlock));
@@ -78,18 +78,18 @@ void EliminateTailRecursions(TAC& TAC)
             {
                 std::string param = TACFunc->Parameters[j];
                 tempArgs[param] = TACVariable{"t." + std::to_string(TACFunc->NextTemp++)};
-                IREditor<TACTypes>::addInstructionBefore(Block, call, std::make_unique<TACAssign>(tempArgs[param], call->args[j]), Message{Phase::TRE, IRTransformType::ADDED, "TODO : add message info"});
+                IREditor<TACTypes>::addInstructionBefore(Block, call, std::make_unique<TACAssign>(tempArgs[param], call->args[j]), Message{Phase::TRE, IRTransformType::ADDED, std::format("saved tail call argument '{}' into temporary '{}' before updating '{}'", TACValToStr(call->args[j]), tempArgs[param].OriginalName, param)});
             }
 
             for (std::string param : TACFunc->Parameters)
             {
-                IREditor<TACTypes>::addInstructionBefore(Block, call, std::make_unique<TACAssign>(TACVariable{param}, tempArgs[param]), Message{Phase::TRE, IRTransformType::ADDED, "TODO : add message info"});
+                IREditor<TACTypes>::addInstructionBefore(Block, call, std::make_unique<TACAssign>(TACVariable{param}, tempArgs[param]), Message{Phase::TRE, IRTransformType::ADDED, std::format("updated parameter '{}' from saved argument '{}' for next iteration", param, tempArgs[param].OriginalName)});
             }
 
             IREditor<TACTypes>::replaceInstruction(Block, call, std::make_unique<TACJump>(headerBlock), Message{Phase::TRE, IRTransformType::REPLACED, "converted recursive tail call into a jump to the function's body loop header"});
             IREditor<TACTypes>::addEdge(Block, headerBlock);
 
-            IREditor<TACTypes>::deleteInstruction(Block, ret, Message{Phase::TRE, IRTransformType::DELETED, "TODO : add message info"});
+            IREditor<TACTypes>::deleteInstruction(Block, ret, Message{Phase::TRE, IRTransformType::DELETED, "return unreachable after replacing tail call with jump"});
         }
     }
 }

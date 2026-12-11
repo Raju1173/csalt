@@ -153,7 +153,7 @@ std::string FormatMessage(Message& msg)
     return out;
 }
 
-std::string FormatTACInstruction(TACInstruction* inst, bool history, bool metadata)
+std::string FormatTACInstruction(TACInstruction* inst, bool history)
 {
     std::string out;
 
@@ -308,16 +308,16 @@ std::string FormatTACBlock(TACBlock* block, bool history, bool metadata)
             for (auto& prec : block->LastDeadInstruction->deadSiblings.preceding)
             {
                 out += "\033[2;37m";
-                out += FormatTACInstruction(prec.get(), history, metadata);
+                out += FormatTACInstruction(prec.get(), history);
             }
 
             out += "\033[2;37m";
-            out += FormatTACInstruction(block->LastDeadInstruction.get(), history, metadata);
+            out += FormatTACInstruction(block->LastDeadInstruction.get(), history);
 
             for (auto& trail : block->LastDeadInstruction->deadSiblings.trailing)
             {
                 out += "\033[2;37m";
-                out += FormatTACInstruction(trail.get(), history, metadata);
+                out += FormatTACInstruction(trail.get(), history);
             }
         }
     }
@@ -329,21 +329,21 @@ std::string FormatTACBlock(TACBlock* block, bool history, bool metadata)
             for (auto& prec : inst->deadSiblings.preceding)
             {
                 out += "\033[2;37m";
-                out += FormatTACInstruction(prec.get(), history, metadata);
+                out += FormatTACInstruction(prec.get(), history);
             }
         }
 
         if (blockDead)
             out += "\033[2;37m";
 
-        out += FormatTACInstruction(inst.get(), history, metadata);
+        out += FormatTACInstruction(inst.get(), history);
 
         if (history)
         {
             for (auto& trail : inst->deadSiblings.trailing)
             {
                 out += "\033[2;37m";
-                out += FormatTACInstruction(trail.get(), history, metadata);
+                out += FormatTACInstruction(trail.get(), history);
             }
         }
     }
@@ -422,7 +422,7 @@ std::string FormatTACBlock(TACBlock* block, bool history, bool metadata)
 
                 for (TACInductionVariable& IndVar : IndVars)
                 {
-                    std::string stepInstString = FormatTACInstruction(IndVar.stepInst, false, false);
+                    std::string stepInstString = FormatTACInstruction(IndVar.stepInst, false);
 
                     out += std::format("      {} - {{Initial Value : {}, Step Value : {}, Step Inst : '{}'}}\n", std::get<TACVariable>(IndVar.phi->variable).SSAName, TACValToStr(IndVar.initVal), TACValToStr(IndVar.stepVal), stepInstString.substr(4, stepInstString.length() - 9));
                 }

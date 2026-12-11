@@ -1,3 +1,5 @@
+#include "IRCommon.h"
+#include "IREditor.h"
 #include "TACAnalyses.h"
 #include "TACGenerator.h"
 #include "TACInstructions.h"
@@ -170,10 +172,12 @@ bool EliminateInductionVariables(TAC& TAC)
 
                 TACValue scaledBound = TACVariable{"t." + std::to_string(TACFunc->NextTemp++)};
 
-                IREditor<TACTypes>::addInstructionBefore(preheader, preheader->Instructions.back().get(), std::make_unique<TACBinaryOp>(scaledBound, *boundOperand, BinaryOp::MUL, scale));
+                IREditor<TACTypes>::addInstructionBefore(preheader, preheader->Instructions.back().get(), std::make_unique<TACBinaryOp>(scaledBound, *boundOperand, BinaryOp::MUL, scale), Message{Phase::IVE, IRTransformType::ADDED, std::format("pre scaling loop bound by '{}' for induction variable '{}'", TACValToStr(scale), TACValToStr(replacement->phi->variable))});
 
                 *boundOperand = scaledBound;
                 *ivOperand = usesPhiVal ? replacement->phi->variable : getLatchVal(replacement->phi);
+
+                IREditor<TACTypes>::addMessage(exitBranch, Message{Phase::IVE, IRTransformType::MODIFIED, std::format("replaced exit test IV '{}' with scaled IV '{}' (scale '{}')", TACValToStr(IndVar.phi->variable), TACValToStr(replacement->phi->variable), TACValToStr(scale))});
 
                 for (PhiArgument& arg : IndVar.phi->args)
                 {

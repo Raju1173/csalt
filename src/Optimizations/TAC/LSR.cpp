@@ -107,8 +107,6 @@ bool ReduceLoopMultiplications(TAC& TAC)
 
             std::map<std::pair<TACInductionVariable*, TACValue>, TACValue> existingReductions;
 
-            std::unordered_set<TACInstruction*> InstructionsToErase;
-
             for (auto& mul : mulsToReduce)
             {
                 auto key = std::make_pair(mul.basicIV, mul.invariantVal);
@@ -126,20 +124,20 @@ bool ReduceLoopMultiplications(TAC& TAC)
                         continue;
 
                     TACValue tInit = TACVariable{"t." + std::to_string(TACFunc->NextTemp++)};
-                    IREditor<TACTypes>::addInstructionBefore(preheader, preheader->Instructions.back().get(), std::make_unique<TACBinaryOp>(tInit, mul.basicIV->initVal, BinaryOp::MUL, mul.invariantVal));
+                    IREditor<TACTypes>::addInstructionBefore(preheader, preheader->Instructions.back().get(), std::make_unique<TACBinaryOp>(tInit, mul.basicIV->initVal, BinaryOp::MUL, mul.invariantVal), Message{Phase::LSR, IRTransformType::ADDED, std::format("initialized derived IV '{}' for '{} * {}'", TACValToStr(tInit), TACValToStr(mul.basicIV->phi->variable), TACValToStr(mul.invariantVal))});
 
                     TACValue tStep = TACVariable{"t." + std::to_string(TACFunc->NextTemp++)};
-                    IREditor<TACTypes>::addInstructionBefore(preheader, preheader->Instructions.back().get(), std::make_unique<TACBinaryOp>(tStep, mul.basicIV->stepVal, BinaryOp::MUL, mul.invariantVal));
+                    IREditor<TACTypes>::addInstructionBefore(preheader, preheader->Instructions.back().get(), std::make_unique<TACBinaryOp>(tStep, mul.basicIV->stepVal, BinaryOp::MUL, mul.invariantVal), Message{Phase::LSR, IRTransformType::ADDED, std::format("computed derived IV step '{}' for '{} * {}'", TACValToStr(tStep), TACValToStr(mul.basicIV->phi->variable), TACValToStr(mul.invariantVal))});
 
                     tPhi = TACVariable{"t." + std::to_string(TACFunc->NextTemp++)};
                     auto phiInst = std::make_unique<TACPhi>(tPhi);
                     phiInst->args.push_back(PhiArgument{preheader, tInit});
 
                     TACValue tNext = TACVariable{"t." + std::to_string(TACFunc->NextTemp++)};
-                    IREditor<TACTypes>::addInstructionBefore(latch, latch->Instructions.back().get(), std::make_unique<TACBinaryOp>(tNext, tPhi, BinaryOp::PLUS, tStep));
+                    IREditor<TACTypes>::addInstructionBefore(latch, latch->Instructions.back().get(), std::make_unique<TACBinaryOp>(tNext, tPhi, BinaryOp::PLUS, tStep), Message{Phase::LSR, IRTransformType::ADDED, std::format("incremented derived IV '{}' by step '{}'", TACValToStr(tPhi), TACValToStr(tStep))});
 
                     phiInst->args.push_back(PhiArgument{latch, tNext});
-                    IREditor<TACTypes>::addInstructionBefore(loop->Header, loop->Header->Instructions.front().get(), std::move(phiInst));
+                    IREditor<TACTypes>::addInstructionBefore(loop->Header, loop->Header->Instructions.front().get(), std::move(phiInst), Message{Phase::LSR, IRTransformType::ADDED, std::format("created derived IV PHI '{}' for '{} * {}'", TACValToStr(tPhi), TACValToStr(mul.basicIV->phi->variable), TACValToStr(mul.invariantVal))});
 
                     existingReductions[key] = tPhi;
                     reductionsAddedThisLoop++;
@@ -152,21 +150,18 @@ bool ReduceLoopMultiplications(TAC& TAC)
                         for (TACValue* use : GetTACInstOperands(Inst.get()).Uses)
                         {
                             if (*use == mul.binary->dest)
+                            {
                                 *use = tPhi;
+
+                                IREditor<TACTypes>::addMessage(Inst.get(), Message{Phase::LSR, IRTransformType::MODIFIED, std::format("replaced strength reduced product '{}' with derived IV '{}'", TACValToStr(mul.binary->dest), TACValToStr(tPhi))});
+                            }
                         }
                     }
                 }
 
-                InstructionsToErase.insert(mul.binary);
-                changed = true;
-            }
+                IREditor<TACTypes>::deleteInstruction(mul.block, mul.binary, Message{Phase::LSR, IRTransformType::DELETED, std::format("removed multiplication '{} * {}' after strength reduction to '{}'", TACValToStr(mul.basicIV->phi->variable), TACValToStr(mul.invariantVal), TACValToStr(tPhi))});
 
-            if (!InstructionsToErase.empty())
-            {
-                for (TACBlock* block : loop->Blocks)
-                {
-                    block->Instructions.erase(std::remove_if(block->Instructions.begin(), block->Instructions.end(), [&InstructionsToErase](auto& instPtr) { return InstructionsToErase.contains(instPtr.get()); }), block->Instructions.end());
-                }
+                changed = true;
             }
         }
     }

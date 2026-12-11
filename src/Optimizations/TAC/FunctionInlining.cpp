@@ -39,6 +39,7 @@ void InlineFunctions(TAC& TAC)
         for (TACInstruction* callInst : calls)
         {
             TACCall* call = static_cast<TACCall*>(callInst);
+            TACFunction* calledFunction = std::find_if(TAC.begin(), TAC.end(), [&call](auto& func) { return func->Name == call->functionName; })->get();
 
             TACBlock* splitStartBlock = nullptr;
             size_t callIndex = 0;
@@ -60,7 +61,7 @@ void InlineFunctions(TAC& TAC)
 
             int peakPressureInCalledFunction = 0;
 
-            for (auto& [block, blockLiveness] : LivenessInfo.BlockLiveness)
+            for (auto& [block, blockLiveness] : calledFunction->getLivenessInfo().BlockLiveness)
             {
                 peakPressureInCalledFunction = std::max(peakPressureInCalledFunction, blockLiveness.MaxPressure);
             }
@@ -71,7 +72,7 @@ void InlineFunctions(TAC& TAC)
             if (pressureAtCallBlock + peakPressureInCalledFunction > allocatableRegs - 2)
                 continue;
 
-            TACBlock* splitEndBlock = IREditor<TACTypes>::insertBlockAfter(splitStartBlock, Message{Phase::INLINING, IRTransformType::ADDED, std::format("")});
+            TACBlock* splitEndBlock = IREditor<TACTypes>::insertBlockAfter(splitStartBlock, Message{Phase::INLINING, IRTransformType::ADDED, std::format("bottom half of Block - {} after splitting it at call to Function - {}", splitStartBlock->ID, call->functionName)});
 
             inlineCount[call->functionName]++;
 
@@ -88,7 +89,7 @@ void InlineFunctions(TAC& TAC)
 
                 auto movedCall = std::find_if(calls.begin(), calls.end(), [&inst](TACInstruction* i) { return i == inst.get(); });
 
-                IREditor<TACTypes>::moveInstructionTo(splitStartBlock, inst.get(), splitEndBlock, Message{});
+                IREditor<TACTypes>::moveInstructionTo(splitStartBlock, inst.get(), splitEndBlock, Message{Phase::INLINING, IRTransformType::MOVED, std::format("moved from Block - {} after it got split at call to Function - {}", splitStartBlock->ID, call->functionName)});
 
                 if (movedCall != calls.end())
                     *movedCall = splitEndBlock->Instructions.back().get();
@@ -109,13 +110,11 @@ void InlineFunctions(TAC& TAC)
                 IREditor<TACTypes>::addEdge(splitEndBlock, branch->FalseTarget);
             }
 
-            TACFunction* calledFunction = std::find_if(TAC.begin(), TAC.end(), [&call](auto& func) { return func->Name == call->functionName; })->get();
-
             std::map<TACBlock*, TACBlock*> clonedBlockMap;
 
             for (auto& block : calledFunction->Blocks)
             {
-                clonedBlockMap[block.get()] = IREditor<TACTypes>::cloneBlockBefore(block.get(), splitEndBlock, Message{});
+                clonedBlockMap[block.get()] = IREditor<TACTypes>::cloneBlockBefore(block.get(), splitEndBlock, Message{Phase::INLINING, IRTransformType::CLONED, std::format("cloned block from inlined function - {}()", calledFunction->Name)});
             }
 
             std::unordered_map<TACVariable, TACValue> paramToArgMap;
@@ -148,10 +147,10 @@ void InlineFunctions(TAC& TAC)
             {
                 TACVariable paramVar = TACVariable{calledFunction->Parameters[i] + "_" + calledFunction->Name + std::to_string(inlineCount[calledFunction->Name])};
 
-                IREditor<TACTypes>::addInstructionBefore(clonedEntry, clonedEntry->Instructions.front().get(), std::make_unique<TACAssign>(paramVar, call->args[i]), Message{});
+                IREditor<TACTypes>::addInstructionBefore(clonedEntry, clonedEntry->Instructions.front().get(), std::make_unique<TACAssign>(paramVar, call->args[i]), Message{Phase::INLINING, IRTransformType::ADDED, std::format("initialized parameter '{}' of inlined function with argument '{}'", calledFunction->Parameters[i], TACValToStr(call->args[i]))});
             }
 
-            IREditor<TACTypes>::appendInstruction(splitStartBlock, std::make_unique<TACJump>(clonedBlockMap[calledFunction->Blocks[0].get()]), Message{});
+            IREditor<TACTypes>::appendInstruction(splitStartBlock, std::make_unique<TACJump>(clonedBlockMap[calledFunction->Blocks[0].get()]), Message{Phase::INLINING, IRTransformType::ADDED, std::format("added jump to cloned entry block of inlined function - {}()", calledFunction->Name)});
 
             IREditor<TACTypes>::addEdge(splitStartBlock, clonedBlockMap[calledFunction->Blocks[0].get()]);
 
@@ -183,16 +182,22 @@ void InlineFunctions(TAC& TAC)
                 {
                     TACReturn* ret = static_cast<TACReturn*>(lastInst);
 
-                    if (ret->ReturnValue.has_value())
-                        if (call->dest.has_value())
-                            IREditor<TACTypes>::addInstructionBefore(newBlock, ret, std::make_unique<TACAssign>(call->dest.value(), ret->ReturnValue.value()), Message{});
+                    if (ret->ReturnValue.has_value() && call->dest.has_value())
+                    {
+                        IREditor<TACTypes>::replaceInstruction(newBlock, ret, std::make_unique<TACAssign>(call->dest.value(), ret->ReturnValue.value()), Message{Phase::INLINING, IRTransformType::REPLACED, std::format("replaced return instruction with assignment of return value '{}' to receiving variable '{}'", TACValToStr(ret->ReturnValue.value()), TACValToStr(call->dest.value()))});
+                    }
 
-                    IREditor<TACTypes>::replaceInstruction(newBlock, ret, std::make_unique<TACJump>(splitEndBlock), Message{});
+                    else
+                    {
+                        IREditor<TACTypes>::deleteInstruction(newBlock, ret, Message{Phase::INLINING, IRTransformType::DELETED, "removed void or unused return in inlined block"});
+                    }
+
+                    IREditor<TACTypes>::appendInstruction(newBlock, std::make_unique<TACJump>(splitEndBlock));
                     IREditor<TACTypes>::addEdge(newBlock, splitEndBlock);
                 }
             }
 
-            IREditor<TACTypes>::deleteInstruction(splitStartBlock, call, Message{});
+            IREditor<TACTypes>::deleteInstruction(splitStartBlock, call, Message{Phase::INLINING, IRTransformType::DELETED, "inlined function call"});
         }
     }
 }

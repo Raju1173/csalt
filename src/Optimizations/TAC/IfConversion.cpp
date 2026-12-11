@@ -4,6 +4,7 @@
 #include "TACAnalyses.h"
 #include "TACGenerator.h"
 #include "TACInstructions.h"
+#include "IRFormatters.h"
 #include <memory>
 
 bool conditionIsLoopVariant(TACBranch* branch, TACLoop* enclosingLoop, TACDefBlocksInfo& DefBlocksInfo)
@@ -132,7 +133,7 @@ void IfConversion(TAC& TAC)
                         falseVal = arg.Value;
                 }
 
-                IREditor<TACTypes>::replaceInstruction(mergeBlock, phi, std::make_unique<TACSelect>(phi->variable, branch->cond, trueVal, falseVal), Message{});
+                IREditor<TACTypes>::replaceInstruction(mergeBlock, phi, std::make_unique<TACSelect>(phi->variable, branch->cond, trueVal, falseVal), Message{Phase::IF_CONV, IRTransformType::REPLACED, std::format("converted PHI node for '{}' into conditional select", TACValToStr(phi->variable))});
             }
 
             if (mergeBlock->Instructions.front()->type != TACInstType::SELECT)
@@ -142,7 +143,7 @@ void IfConversion(TAC& TAC)
             {
                 while (condBlock->Instructions[0]->type != TACInstType::BRANCH && condBlock->Instructions[0]->type != TACInstType::JUMP)
                 {
-                    IREditor<TACTypes>::moveInstructionBefore(condBlock, condBlock->Instructions[0].get(), Block.get(), branch, Message{});
+                    IREditor<TACTypes>::moveInstructionBefore(condBlock, condBlock->Instructions[0].get(), Block.get(), branch, Message{Phase::IF_CONV, IRTransformType::MOVED, std::format("moved from Block - '{}' into Block - '{}'", condBlock->ID, Block->ID)});
                 }
             }
 
@@ -152,13 +153,13 @@ void IfConversion(TAC& TAC)
                 blocksToDelete.insert(condBlock);
             }
 
-            IREditor<TACTypes>::replaceInstruction(Block.get(), branch, std::make_unique<TACJump>(mergeBlock), Message{});
+            IREditor<TACTypes>::replaceInstruction(Block.get(), branch, std::make_unique<TACJump>(mergeBlock), Message{Phase::IF_CONV, IRTransformType::REPLACED, std::format("replaced flattened '{}' with unconditional jump to Block - '{}'", FormatTACInstruction(branch, false).substr(4), mergeBlock->ID)});
             IREditor<TACTypes>::addEdge(Block.get(), mergeBlock);
         }
 
         for (TACBlock* deadBlock : blocksToDelete)
         {
-            IREditor<TACTypes>::deleteBlock(deadBlock, Message{});
+            IREditor<TACTypes>::deleteBlock(deadBlock, Message{Phase::IF_CONV, IRTransformType::DELETED, "removed flattened branch block"});
         }
     }
 }
